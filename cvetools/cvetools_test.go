@@ -173,6 +173,31 @@ func TestEpochComparison(t *testing.T) {
 	}
 }
 
+func TestWolfiRcFixedInFinalRelease(t *testing.T) {
+	shortVulMap := map[string][]common.VulShort{
+		"wolfi:rolling:curl": {
+			{
+				Name:      "CVE-2023-38545",
+				Namespace: "wolfi:rolling",
+				Fixin: []common.FeaShort{
+					{Name: "curl", Version: "8.4.0-r0"},
+				},
+			},
+		},
+	}
+	for _, installed := range []string{"8.4.0_rc1-r0", "8.4.0_rc1-r4"} {
+		version, err := utils.NewVersion(installed)
+		require.NoError(t, err)
+
+		feature := detectors.FeatureVersion{Package: "curl", Version: version}
+		vuls, modvul := searchAffectedFeature(shortVulMap, "wolfi:rolling", feature)
+
+		require.Len(t, vuls, 1, installed)
+		require.Len(t, modvul, 1, installed)
+		require.Equal(t, share.ScanVulStatus_FixExists, modvul[0].Status, installed)
+	}
+}
+
 // If package version inside wolfi image contains release candidate part, e.g. 1.3.2.1_rc20260601-r0, then _rc20260601 should be removed since it can't be handled by verrevcmp comparison logic
 func TestWolfiImageWithReleaseCandidateVersionPackageSearchAffectedFeature(t *testing.T) {
 	shortVulMap := map[string][]common.VulShort{

@@ -32,7 +32,10 @@ const (
 	contentManifest = "root/buildinfo/content_manifests"
 )
 
-var wolfiRcRegex = regexp.MustCompile(`(.*)(_rc\d+)(.*)`)
+var (
+	wolfiRcRegex       = regexp.MustCompile(`(.*)(_rc\d+)(.*)`)
+	wolfiRevisionRegex = regexp.MustCompile(`-r\d+$`)
+)
 
 /* removed by golint
 var redhat_db []common.VulShort = nil
@@ -1272,7 +1275,15 @@ func searchAffectedFeature(mv map[string][]common.VulShort, namespace string, ft
 					rclessVersion := removeWolfiReleaseCandidate(ftVer.String())
 					v, err := utils.NewVersion(rclessVersion)
 					if err == nil {
-						ftVer = v
+						// A release candidate belongs to the same upstream release as the
+						// corresponding final version, regardless of the APK revision. In
+						// that case keep the original version so the rc pre-release orders
+						// before the final release. Only strip the rc suffix when the
+						// upstream base version differs, preserving the newer-base case
+						// covered by 1.3.2.1_rc20260601-r0 versus fix 1.3.2-r0.
+						if !sameWolfiUpstreamVersion(rclessVersion, fixVer) {
+							ftVer = v
+						}
 					}
 				}
 			}
@@ -1370,6 +1381,20 @@ func containsWolfiReleaseCandidate(version string) bool {
 
 func removeWolfiReleaseCandidate(version string) string {
 	return wolfiRcRegex.ReplaceAllString(version, "$1$3")
+}
+
+func sameWolfiUpstreamVersion(a, b string) bool {
+	a = wolfiRevisionRegex.ReplaceAllString(a, "")
+	b = wolfiRevisionRegex.ReplaceAllString(b, "")
+	av, err := utils.NewVersion(a)
+	if err != nil {
+		return false
+	}
+	bv, err := utils.NewVersion(b)
+	if err != nil {
+		return false
+	}
+	return av.Compare(bv) == 0
 }
 
 func makeFeatureMap(vss []common.VulShort, namespace string) map[string][]common.VulShort {
