@@ -2,6 +2,7 @@ package cvetools
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 
 	hashversion "github.com/hashicorp/go-version"
@@ -160,16 +161,45 @@ func moduleVer2FixVer(app detectors.AppFeatureVersion, mv common.AppModuleVul) c
 	return ft
 }
 
+var (
+	applicationDevPreReleasePattern   = regexp.MustCompile(`(?i)^v?(\d+(?:\.\d+)*)\.dev(\d+)(\+.*)?$`)
+	applicationGluedPreReleasePattern = regexp.MustCompile(`(?i)^v?(\d+(?:\.\d+)*)(alpha|beta|preview|pre|a|b|c|rc)(\d+)(\+.*)?$`)
+)
+
+func normalizeApplicationVersion(raw string) (string, bool) {
+	if matches := applicationDevPreReleasePattern.FindStringSubmatch(raw); matches != nil {
+		return matches[1] + "-0.dev." + matches[2] + matches[3], true
+	}
+
+	matches := applicationGluedPreReleasePattern.FindStringSubmatch(raw)
+	if matches == nil {
+		return raw, false
+	}
+
+	preRelease := strings.ToLower(matches[2])
+	switch preRelease {
+	case "alpha":
+		preRelease = "a"
+	case "beta":
+		preRelease = "b"
+	case "c", "pre", "preview":
+		preRelease = "rc"
+	}
+	return matches[1] + "-" + preRelease + "." + matches[3] + matches[4], true
+}
+
 func compareApplicationVersions(ver, affectedVer string) (int, bool) {
-	av, err := hashversion.NewVersion(ver)
+	normalizedVer, verHasApplicationPreRelease := normalizeApplicationVersion(ver)
+	normalizedAffectedVer, affectedHasApplicationPreRelease := normalizeApplicationVersion(affectedVer)
+	av, err := hashversion.NewVersion(normalizedVer)
 	if err != nil {
 		return 0, false
 	}
-	bv, err := hashversion.NewVersion(affectedVer)
+	bv, err := hashversion.NewVersion(normalizedAffectedVer)
 	if err != nil {
 		return 0, false
 	}
-	if !hasApplicationPreRelease(av) && !hasApplicationPreRelease(bv) {
+	if !verHasApplicationPreRelease && !affectedHasApplicationPreRelease && !hasApplicationPreRelease(av) && !hasApplicationPreRelease(bv) {
 		return 0, false
 	}
 	return av.Compare(bv), true

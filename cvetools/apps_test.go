@@ -75,6 +75,10 @@ func TestAppPreReleaseOrder(t *testing.T) {
 		{module: "python:django", result: true, version: "2.0.0a1", dbVer: []common.AppModuleVersion{{OpCode: "lt", Version: "2.0.0"}}},
 		{module: "python:django", result: true, version: "6.0", dbVer: []common.AppModuleVersion{{OpCode: "gteq", Version: "6.0a1"}, {OpCode: "lt", Version: "6.0.8"}}},
 		{module: "npm:express", result: false, version: "4.0.0", dbVer: []common.AppModuleVersion{{OpCode: "gteq", Version: "3.4.5"}, {OpCode: "lt", Version: "4.0.0-rc1"}}},
+		{module: "python:django", result: true, version: "2.0.0a2", dbVer: []common.AppModuleVersion{{OpCode: "lt", Version: "2.0.0a10"}}},
+		{module: "python:django", result: false, version: "2.0.0a10", dbVer: []common.AppModuleVersion{{OpCode: "lt", Version: "2.0.0a2"}}},
+		{module: "python:django", result: true, version: "2.0.0.dev1", dbVer: []common.AppModuleVersion{{OpCode: "lt", Version: "2.0.0"}}},
+		{module: "python:django", result: true, version: "2.0.0.dev1", dbVer: []common.AppModuleVersion{{OpCode: "lt", Version: "2.0.0a1"}}},
 	}
 	for _, c := range cases {
 		if ret := compareAppVersion(c.module, c.version, c.dbVer); ret != c.result {
