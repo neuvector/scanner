@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strings"
 
+	hashversion "github.com/hashicorp/go-version"
+
 	log "github.com/sirupsen/logrus"
 
 	"github.com/neuvector/neuvector/share"
@@ -158,6 +160,30 @@ func moduleVer2FixVer(app detectors.AppFeatureVersion, mv common.AppModuleVul) c
 	return ft
 }
 
+func compareApplicationVersions(ver, affectedVer string) (int, bool) {
+	av, err := hashversion.NewVersion(ver)
+	if err != nil {
+		return 0, false
+	}
+	bv, err := hashversion.NewVersion(affectedVer)
+	if err != nil {
+		return 0, false
+	}
+	if !hasApplicationPreRelease(av) && !hasApplicationPreRelease(bv) {
+		return 0, false
+	}
+	return av.Compare(bv), true
+}
+
+func hasApplicationPreRelease(v *hashversion.Version) bool {
+	preRelease := v.Prerelease()
+	if preRelease == "" {
+		return false
+	}
+	first := preRelease[0]
+	return (first >= 'a' && first <= 'z') || (first >= 'A' && first <= 'Z')
+}
+
 func compareAppVersion(module, ver string, affectedVer []common.AppModuleVersion) bool {
 	// NVSHAS-4684, version in database does have revision
 	/*
@@ -195,7 +221,12 @@ func compareAppVersion(module, ver string, affectedVer []common.AppModuleVersion
 			continue
 		}
 
-		// For Go modules use native semver; fall back to dpkg for everything else.
+		// For Go modules use native semver. Other application ecosystems
+		// generally follow SemVer or PEP 440 pre-release ordering, while
+		// RHEL/OpenShift entries can use Debian/RPM-style revisions. Use the
+		// application ordering only when either side has a letter-led
+		// pre-release identifier; otherwise retain the distribution-aware
+		// comparison used by those entries.
 		var ret int
 		if strings.HasPrefix(module, "go:") {
 			if r, ok := compareGoVersions(ver, mv.Version); ok {
@@ -203,6 +234,8 @@ func compareAppVersion(module, ver string, affectedVer []common.AppModuleVersion
 			} else {
 				ret = av.Compare(bv)
 			}
+		} else if r, ok := compareApplicationVersions(ver, mv.Version); ok {
+			ret = r
 		} else {
 			ret = av.Compare(bv)
 		}
