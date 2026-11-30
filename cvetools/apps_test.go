@@ -71,6 +71,21 @@ func TestFixedVersion(t *testing.T) {
 
 // TestGoSemverFixed covers NVSHAS-10357 Issue 2: go:stdlib false positives
 // when the fixed version in the DB is a pre-release (rc/beta).
+func TestGoGluedPrereleaseSemver(t *testing.T) {
+	if got := toGoSemver("1.20rc2"); got != "v1.20.0-rc.2" {
+		t.Errorf("toGoSemver(1.20rc2)=%q, want v1.20.0-rc.2", got)
+	}
+	if got := toGoSemver("1.27rc3"); got != "v1.27.0-rc.3" {
+		t.Errorf("toGoSemver(1.27rc3)=%q, want v1.27.0-rc.3", got)
+	}
+	if result, ok := compareGoVersions("1.20rc2", "1.20"); !ok || result >= 0 {
+		t.Errorf("compareGoVersions(1.20rc2, 1.20)=(%d, %v), want negative, true", result, ok)
+	}
+	if !compareAppVersion("go:stdlib", "1.20rc2", []common.AppModuleVersion{{OpCode: "lt", Version: "1.20"}}) {
+		t.Error("go:stdlib 1.20rc2 should satisfy the vulnerable range <1.20")
+	}
+}
+
 func TestGoSemverFixed(t *testing.T) {
 	// DB format for go:stdlib fixed versions: each clause is a separate gteq/orgteq entry.
 	// The scanner checks: if fixed=compareAppVersion(..., FixedVer); !fixed → report.
