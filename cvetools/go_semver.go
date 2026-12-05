@@ -8,8 +8,8 @@ import (
 )
 
 // goGluedPreRelease matches versions like "1.21rc2" or "1.22beta1" that are
-// missing the semver dash before the pre-release label.
-var goGluedPreRelease = regexp.MustCompile(`^(v?\d+\.\d+(?:\.\d+)?)([a-zA-Z].*)$`)
+// missing the semver dash and dot before the pre-release label and number.
+var goGluedPreRelease = regexp.MustCompile(`^v?(\d+\.\d+(?:\.\d+)?)([a-zA-Z]+)(\d+.*)$`)
 
 // toGoSemver normalises a Go toolchain version string to canonical semver so
 // that golang.org/x/mod/semver.Compare can be used directly.
@@ -17,10 +17,16 @@ var goGluedPreRelease = regexp.MustCompile(`^(v?\d+\.\d+(?:\.\d+)?)([a-zA-Z].*)$
 //	"1.27.0"       → "v1.27.0"
 //	"1.27.0-rc.3"  → "v1.27.0-rc.3"
 //	"go1.27.0"     → "v1.27.0"
-//	"1.21rc2"      → "v1.21-rc2"   (glued pre-release)
+//	"1.21rc2"      → "v1.21.0-rc.2" (glued pre-release)
 func toGoSemver(v string) string {
 	v = strings.TrimPrefix(v, "go")
-	v = goGluedPreRelease.ReplaceAllString(v, "$1-$2")
+	if matches := goGluedPreRelease.FindStringSubmatch(v); matches != nil {
+		release := matches[1]
+		if strings.Count(release, ".") == 1 {
+			release += ".0"
+		}
+		v = release + "-" + matches[2] + "." + matches[3]
+	}
 	if !strings.HasPrefix(v, "v") {
 		v = "v" + v
 	}
