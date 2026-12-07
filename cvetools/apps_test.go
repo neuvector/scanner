@@ -3,6 +3,8 @@ package cvetools
 import (
 	"testing"
 
+	"golang.org/x/mod/semver"
+
 	"github.com/neuvector/neuvector/share/utils"
 	"github.com/neuvector/scanner/common"
 )
@@ -69,15 +71,22 @@ func TestFixedVersion(t *testing.T) {
 	}
 }
 
-// TestGoSemverFixed covers NVSHAS-10357 Issue 2: go:stdlib false positives
-// when the fixed version in the DB is a pre-release (rc/beta).
-func TestGoGluedPrereleaseSemver(t *testing.T) {
-	if got := toGoSemver("1.20rc2"); got != "v1.20.0-rc.2" {
-		t.Errorf("toGoSemver(1.20rc2)=%q, want v1.20.0-rc.2", got)
+func TestToGoSemverGluedPrerelease(t *testing.T) {
+	cases := map[string]string{
+		"1.20rc2":   "v1.20.0-rc.2",
+		"go1.20rc2": "v1.20.0-rc.2",
+		"1.22beta1": "v1.22.0-beta.1",
+		"1.21.0rc1": "v1.21.0-rc.1",
+		"1.27rc3":   "v1.27.0-rc.3",
+		"1.20":      "v1.20",
 	}
-	if got := toGoSemver("1.27rc3"); got != "v1.27.0-rc.3" {
-		t.Errorf("toGoSemver(1.27rc3)=%q, want v1.27.0-rc.3", got)
+	for in, want := range cases {
+		got := toGoSemver(in)
+		if got != want || !semver.IsValid(got) {
+			t.Errorf("toGoSemver(%q)=%q valid=%v, want %q", in, got, semver.IsValid(got), want)
+		}
 	}
+
 	if result, ok := compareGoVersions("1.20rc2", "1.20"); !ok || result >= 0 {
 		t.Errorf("compareGoVersions(1.20rc2, 1.20)=(%d, %v), want negative, true", result, ok)
 	}
@@ -86,6 +95,8 @@ func TestGoGluedPrereleaseSemver(t *testing.T) {
 	}
 }
 
+// TestGoSemverFixed covers NVSHAS-10357 Issue 2: go:stdlib false positives
+// when the fixed version in the DB is a pre-release (rc/beta).
 func TestGoSemverFixed(t *testing.T) {
 	// DB format for go:stdlib fixed versions: each clause is a separate gteq/orgteq entry.
 	// The scanner checks: if fixed=compareAppVersion(..., FixedVer); !fixed → report.
