@@ -185,16 +185,32 @@ func TestWolfiRcFixedInFinalRelease(t *testing.T) {
 			},
 		},
 	}
-	for _, installed := range []string{"8.4.0_rc1-r0", "8.4.0_rc1-r4"} {
-		version, err := utils.NewVersion(installed)
+	cases := []struct {
+		installed string
+		affected  bool
+	}{
+		{installed: "8.4.0_rc1-r0", affected: true},
+		{installed: "8.4.0_rc1-r4", affected: true},
+		{installed: "8.4.1_rc1-r0", affected: false},
+		{installed: "8.4.0_rc20231001-r0", affected: true},
+		// Known pre-existing gap: _beta is not normalized like _rc.
+		{installed: "8.4.0_beta1-r0", affected: false},
+	}
+	for _, tc := range cases {
+		version, err := utils.NewVersion(tc.installed)
 		require.NoError(t, err)
 
 		feature := detectors.FeatureVersion{Package: "curl", Version: version}
 		vuls, modvul := searchAffectedFeature(shortVulMap, "wolfi:rolling", feature)
 
-		require.Len(t, vuls, 1, installed)
-		require.Len(t, modvul, 1, installed)
-		require.Equal(t, share.ScanVulStatus_FixExists, modvul[0].Status, installed)
+		if tc.affected {
+			require.Len(t, vuls, 1, tc.installed)
+			require.Len(t, modvul, 1, tc.installed)
+			require.Equal(t, share.ScanVulStatus_FixExists, modvul[0].Status, tc.installed)
+		} else {
+			require.Empty(t, vuls, tc.installed)
+			require.Empty(t, modvul, tc.installed)
+		}
 	}
 }
 
