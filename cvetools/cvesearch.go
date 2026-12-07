@@ -1281,7 +1281,7 @@ func searchAffectedFeature(mv map[string][]common.VulShort, namespace string, ft
 						// before the final release. Only strip the rc suffix when the
 						// upstream base version differs, preserving the newer-base case
 						// covered by 1.3.2.1_rc20260601-r0 versus fix 1.3.2-r0.
-						if !sameWolfiUpstreamVersion(rclessVersion, fixVer) {
+						if wolfiRevisionRegex.ReplaceAllString(rclessVersion, "") != wolfiRevisionRegex.ReplaceAllString(fixVer, "") {
 							ftVer = v
 						}
 					}
@@ -1381,20 +1381,6 @@ func containsWolfiReleaseCandidate(version string) bool {
 
 func removeWolfiReleaseCandidate(version string) string {
 	return wolfiRcRegex.ReplaceAllString(version, "$1$3")
-}
-
-func sameWolfiUpstreamVersion(a, b string) bool {
-	a = wolfiRevisionRegex.ReplaceAllString(a, "")
-	b = wolfiRevisionRegex.ReplaceAllString(b, "")
-	av, err := utils.NewVersion(a)
-	if err != nil {
-		return false
-	}
-	bv, err := utils.NewVersion(b)
-	if err != nil {
-		return false
-	}
-	return av.Compare(bv) == 0
 }
 
 func makeFeatureMap(vss []common.VulShort, namespace string) map[string][]common.VulShort {
