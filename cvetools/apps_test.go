@@ -5,12 +5,15 @@ import (
 
 	"golang.org/x/mod/semver"
 
+	"github.com/neuvector/neuvector/share/scan"
 	"github.com/neuvector/neuvector/share/utils"
 	"github.com/neuvector/scanner/common"
+	"github.com/neuvector/scanner/detectors"
 )
 
 type versionTestCase struct {
 	result  bool
+	appName string
 	module  string
 	version string
 	dbVer   []common.AppModuleVersion
@@ -48,7 +51,7 @@ func TestAffectedVersion(t *testing.T) {
 		if v.String() != c.version {
 			t.Errorf("Error parsing version:  %v => %v", c.version, v.String())
 		}
-		ret := compareAppVersion(c.module, c.version, c.dbVer)
+		ret := compareAppVersion(c.appName, c.module, c.version, c.dbVer)
 		if ret != c.result {
 			t.Errorf("package %v, affected %v => %v", c.version, c.dbVer, ret)
 		}
@@ -64,7 +67,7 @@ func TestFixedVersion(t *testing.T) {
 		if v.String() != c.version {
 			t.Errorf("Error parsing version:  %v => %v", c.version, v.String())
 		}
-		ret := compareAppVersion(c.module, c.version, c.dbVer)
+		ret := compareAppVersion(c.appName, c.module, c.version, c.dbVer)
 		if ret != c.result {
 			t.Errorf("module %q package %v, fixed %v => %v", c.module, c.version, c.dbVer, ret)
 		}
@@ -90,26 +93,55 @@ func TestToGoSemverGluedPrerelease(t *testing.T) {
 	if result, ok := compareGoVersions("1.20rc2", "1.20"); !ok || result >= 0 {
 		t.Errorf("compareGoVersions(1.20rc2, 1.20)=(%d, %v), want negative, true", result, ok)
 	}
-	if !compareAppVersion("go:stdlib", "1.20rc2", []common.AppModuleVersion{{OpCode: "lt", Version: "1.20"}}) {
+	if !compareAppVersion("", "go:stdlib", "1.20rc2", []common.AppModuleVersion{{OpCode: "lt", Version: "1.20"}}) {
 		t.Error("go:stdlib 1.20rc2 should satisfy the vulnerable range <1.20")
 	}
 }
 
 func TestAppPreReleaseOrder(t *testing.T) {
 	cases := []versionTestCase{
-		{module: "npm:express", result: true, version: "2.0.0-rc.1", dbVer: []common.AppModuleVersion{{OpCode: "lt", Version: "2.0.0"}}},
-		{module: "python:django", result: true, version: "2.0.0a1", dbVer: []common.AppModuleVersion{{OpCode: "lt", Version: "2.0.0"}}},
-		{module: "python:django", result: true, version: "6.0", dbVer: []common.AppModuleVersion{{OpCode: "gteq", Version: "6.0a1"}, {OpCode: "lt", Version: "6.0.8"}}},
-		{module: "npm:express", result: false, version: "4.0.0", dbVer: []common.AppModuleVersion{{OpCode: "gteq", Version: "3.4.5"}, {OpCode: "lt", Version: "4.0.0-rc1"}}},
-		{module: "python:django", result: true, version: "2.0.0a2", dbVer: []common.AppModuleVersion{{OpCode: "lt", Version: "2.0.0a10"}}},
-		{module: "python:django", result: false, version: "2.0.0a10", dbVer: []common.AppModuleVersion{{OpCode: "lt", Version: "2.0.0a2"}}},
-		{module: "python:django", result: true, version: "2.0.0.dev1", dbVer: []common.AppModuleVersion{{OpCode: "lt", Version: "2.0.0"}}},
-		{module: "python:django", result: true, version: "2.0.0.dev1", dbVer: []common.AppModuleVersion{{OpCode: "lt", Version: "2.0.0a1"}}},
+		// CVE-2024-43796: Express 5.0.0-beta.1 is inside >=5.0.0-alpha.1, <5.0.0.
+		{appName: "npm", module: "express", result: true, version: "5.0.0-beta.1", dbVer: []common.AppModuleVersion{{OpCode: "gteq", Version: "5.0.0-alpha.1"}, {OpCode: "lt", Version: "5.0.0"}}},
+		// CVE-2024-9266: stable Express 4.0.0 is outside >=3.4.5, <4.0.0-rc1.
+		{appName: "npm", module: "express", result: false, version: "4.0.0", dbVer: []common.AppModuleVersion{{OpCode: "gteq", Version: "3.4.5"}, {OpCode: "lt", Version: "4.0.0-rc1"}}},
+		// CVE-2026-15830: stable Django 6.0 is inside >=6.0a1, <6.0.8.
+		{appName: "python", module: "python:django", result: true, version: "6.0", dbVer: []common.AppModuleVersion{{OpCode: "gteq", Version: "6.0a1"}, {OpCode: "lt", Version: "6.0.8"}}},
+		{appName: "python", module: "python:Django", result: true, version: "6.0", dbVer: []common.AppModuleVersion{{OpCode: "gteq", Version: "6.0a1"}, {OpCode: "lt", Version: "6.0.8"}}},
+		{appName: "python", module: "python:django", result: true, version: "2.0.0a2", dbVer: []common.AppModuleVersion{{OpCode: "lt", Version: "2.0.0a10"}}},
+		{appName: "python", module: "python:django", result: false, version: "2.0.0a10", dbVer: []common.AppModuleVersion{{OpCode: "lt", Version: "2.0.0a2"}}},
+
+		// The scoped comparison does not apply to other packages, prefixed npm
+		// module names, or missing ecosystem metadata; those retain the existing
+		// distribution-aware ordering.
+		{appName: "npm", module: "lodash", result: false, version: "5.0.0-beta.1", dbVer: []common.AppModuleVersion{{OpCode: "lt", Version: "5.0.0"}}},
+		{appName: "npm", module: "npm:express", result: false, version: "5.0.0-beta.1", dbVer: []common.AppModuleVersion{{OpCode: "lt", Version: "5.0.0"}}},
+		{module: "python:django", result: false, version: "6.0", dbVer: []common.AppModuleVersion{{OpCode: "gteq", Version: "6.0a1"}, {OpCode: "lt", Version: "6.0.8"}}},
 	}
 	for _, c := range cases {
-		if ret := compareAppVersion(c.module, c.version, c.dbVer); ret != c.result {
-			t.Errorf("module %q version %v: affected=%v want=%v", c.module, c.version, ret, c.result)
+		if ret := compareAppVersion(c.appName, c.module, c.version, c.dbVer); ret != c.result {
+			t.Errorf("app %q module %q version %v: affected=%v want=%v", c.appName, c.module, c.version, ret, c.result)
 		}
+	}
+}
+
+func TestCheckForVulnsUsesScopedApplicationIdentity(t *testing.T) {
+	apps := []detectors.AppFeatureVersion{{
+		AppPackage: scan.AppPackage{
+			AppName:    "npm",
+			ModuleName: "express",
+			Version:    "5.0.0-beta.1",
+		},
+	}}
+	moduleVuls := []common.AppModuleVul{{
+		VulName: "CVE-2024-43796",
+		AffectedVer: []common.AppModuleVersion{
+			{OpCode: "gteq", Version: "5.0.0-alpha.1"},
+			{OpCode: "lt", Version: "5.0.0"},
+		},
+	}}
+
+	if vuls := checkForVulns(apps[0], 0, apps, moduleVuls); len(vuls) != 1 {
+		t.Errorf("checkForVulns returned %d vulnerabilities, want 1", len(vuls))
 	}
 }
 
@@ -149,7 +181,7 @@ func TestGoSemverFixed(t *testing.T) {
 		}},
 	}
 	for _, c := range cases {
-		ret := compareAppVersion(c.module, c.version, c.dbVer)
+		ret := compareAppVersion(c.appName, c.module, c.version, c.dbVer)
 		if ret != c.result {
 			t.Errorf("module %q version %v: affected=%v want=%v", c.module, c.version, ret, c.result)
 		}

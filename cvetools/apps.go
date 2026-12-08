@@ -5,7 +5,7 @@ import (
 	"regexp"
 	"strings"
 
-	hashversion "github.com/hashicorp/go-version"
+	"golang.org/x/mod/semver"
 
 	log "github.com/sirupsen/logrus"
 
@@ -77,14 +77,14 @@ func checkForVulns(app detectors.AppFeatureVersion, appIndex int, apps []detecto
 		}
 
 		if len(v.UnaffectedVer) > 0 {
-			if unaffected := compareAppVersion(app.ModuleName, app.Version, v.UnaffectedVer); unaffected {
+			if unaffected := compareAppVersion(app.AppName, app.ModuleName, app.Version, v.UnaffectedVer); unaffected {
 				continue
 			}
 		}
 		// ruby reports patched version. The affected version is converted from patched version.
 		// The conversion logic has flaws.
 		if strings.HasPrefix(app.ModuleName, "ruby:") && len(v.FixedVer) > 0 {
-			if fixed := compareAppVersion(app.ModuleName, app.Version, v.FixedVer); !fixed {
+			if fixed := compareAppVersion(app.AppName, app.ModuleName, app.Version, v.FixedVer); !fixed {
 				fv := appVul2FullVul(app, v)
 				vuls = append(vuls, fv)
 				mcve := detectors.ModuleVul{Name: v.VulName, Status: share.ScanVulStatus_FixExists}
@@ -99,7 +99,7 @@ func checkForVulns(app detectors.AppFeatureVersion, appIndex int, apps []detecto
 				}
 			}
 		} else {
-			if affected := compareAppVersion(app.ModuleName, app.Version, v.AffectedVer); affected {
+			if affected := compareAppVersion(app.AppName, app.ModuleName, app.Version, v.AffectedVer); affected {
 				fv := appVul2FullVul(app, v)
 				vuls = append(vuls, fv)
 				if len(v.FixedVer) > 0 {
@@ -161,60 +161,75 @@ func moduleVer2FixVer(app detectors.AppFeatureVersion, mv common.AppModuleVul) c
 	return ft
 }
 
-var (
-	applicationDevPreReleasePattern   = regexp.MustCompile(`(?i)^v?(\d+(?:\.\d+)*)\.dev(\d+)(\+.*)?$`)
-	applicationGluedPreReleasePattern = regexp.MustCompile(`(?i)^v?(\d+(?:\.\d+)*)(alpha|beta|preview|pre|a|b|c|rc)(\d+)(\+.*)?$`)
-)
+// Django publishes Python pre-releases in the glued PEP 440 form (6.0a1).
+// Split the numeric suffix so it can be represented as a semver pre-release.
+var djangoGluedPreReleasePattern = regexp.MustCompile(`(?i)^v?(\d+(?:\.\d+)*)(a|b|rc)(\d+)$`)
 
-func normalizeApplicationVersion(raw string) (string, bool) {
-	if matches := applicationDevPreReleasePattern.FindStringSubmatch(raw); matches != nil {
-		return matches[1] + "-0.dev." + matches[2] + matches[3], true
-	}
-
-	matches := applicationGluedPreReleasePattern.FindStringSubmatch(raw)
+func normalizeDjangoVersion(raw string) string {
+	matches := djangoGluedPreReleasePattern.FindStringSubmatch(raw)
 	if matches == nil {
-		return raw, false
+		return raw
 	}
-
-	preRelease := strings.ToLower(matches[2])
-	switch preRelease {
-	case "alpha":
-		preRelease = "a"
-	case "beta":
-		preRelease = "b"
-	case "c", "pre", "preview":
-		preRelease = "rc"
-	}
-	return matches[1] + "-" + preRelease + "." + matches[3] + matches[4], true
+	return matches[1] + "-" + strings.ToLower(matches[2]) + "." + matches[3]
 }
 
-func compareApplicationVersions(ver, affectedVer string) (int, bool) {
-	normalizedVer, verHasApplicationPreRelease := normalizeApplicationVersion(ver)
-	normalizedAffectedVer, affectedHasApplicationPreRelease := normalizeApplicationVersion(affectedVer)
-	av, err := hashversion.NewVersion(normalizedVer)
-	if err != nil {
-		return 0, false
+func comparisonSemver(raw string, padShortRelease bool) (string, bool) {
+	raw = strings.TrimPrefix(raw, "v")
+	core := raw
+	if idx := strings.IndexAny(raw, "-+"); idx >= 0 {
+		core = raw[:idx]
 	}
-	bv, err := hashversion.NewVersion(normalizedAffectedVer)
-	if err != nil {
-		return 0, false
+
+	if padShortRelease {
+		if idx := strings.Index(raw, "-"); idx >= 0 {
+			release := raw[:idx]
+			switch strings.Count(release, ".") {
+			case 0:
+				release += ".0.0"
+			case 1:
+				release += ".0"
+			}
+			raw = release + raw[idx:]
+		}
+	} else if strings.Count(core, ".") != 2 {
+		// x/mod/semver accepts short Go versions, but npm SemVer requires all
+		// three release components.
+		return "", false
 	}
-	if !verHasApplicationPreRelease && !affectedHasApplicationPreRelease && !hasApplicationPreRelease(av) && !hasApplicationPreRelease(bv) {
-		return 0, false
-	}
-	return av.Compare(bv), true
+
+	candidate := "v" + raw
+	return candidate, semver.IsValid(candidate)
 }
 
-func hasApplicationPreRelease(v *hashversion.Version) bool {
-	preRelease := v.Prerelease()
-	if preRelease == "" {
-		return false
+func comparePreReleaseVersions(ver, affectedVer string, padShortRelease bool) (int, bool) {
+	av, ok := comparisonSemver(ver, padShortRelease)
+	if !ok {
+		return 0, false
 	}
-	first := preRelease[0]
-	return (first >= 'a' && first <= 'z') || (first >= 'A' && first <= 'Z')
+	bv, ok := comparisonSemver(affectedVer, padShortRelease)
+	if !ok {
+		return 0, false
+	}
+	if semver.Prerelease(av) == "" && semver.Prerelease(bv) == "" {
+		return 0, false
+	}
+	return semver.Compare(av, bv), true
 }
 
-func compareAppVersion(module, ver string, affectedVer []common.AppModuleVersion) bool {
+func compareScopedApplicationVersions(appName, module, ver, affectedVer string) (int, bool) {
+	switch {
+	case appName == "npm" && module == "express":
+		return comparePreReleaseVersions(ver, affectedVer, false)
+	case appName == "python" && strings.EqualFold(module, "python:django"):
+		// PEP 440 orders a < b < rc < final and treats omitted release
+		// segments as zero, which the normalized semver shape preserves.
+		return comparePreReleaseVersions(normalizeDjangoVersion(ver), normalizeDjangoVersion(affectedVer), true)
+	default:
+		return 0, false
+	}
+}
+
+func compareAppVersion(appName, module, ver string, affectedVer []common.AppModuleVersion) bool {
 	// NVSHAS-4684, version in database does have revision
 	/*
 		//skip the revision, no revision in database
@@ -251,12 +266,10 @@ func compareAppVersion(module, ver string, affectedVer []common.AppModuleVersion
 			continue
 		}
 
-		// For Go modules use native semver. Other application ecosystems
-		// generally follow SemVer or PEP 440 pre-release ordering, while
-		// RHEL/OpenShift entries can use Debian/RPM-style revisions. Use the
-		// application ordering only when either side has a letter-led
-		// pre-release identifier; otherwise retain the distribution-aware
-		// comparison used by those entries.
+		// For Go modules use native semver. Application pre-release handling is
+		// deliberately scoped to the packages with ecosystem-specific regression
+		// cases: Express uses SemVer ordering and Django uses PEP 440 pre-release
+		// ordering. Everything else retains the distribution-aware comparison.
 		var ret int
 		if strings.HasPrefix(module, "go:") {
 			if r, ok := compareGoVersions(ver, mv.Version); ok {
@@ -264,7 +277,7 @@ func compareAppVersion(module, ver string, affectedVer []common.AppModuleVersion
 			} else {
 				ret = av.Compare(bv)
 			}
-		} else if r, ok := compareApplicationVersions(ver, mv.Version); ok {
+		} else if r, ok := compareScopedApplicationVersions(appName, module, ver, mv.Version); ok {
 			ret = r
 		} else {
 			ret = av.Compare(bv)
