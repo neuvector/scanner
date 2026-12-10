@@ -1,5 +1,5 @@
 ARG VULNDB_VERSION=4.349
-FROM registry.suse.com/rancher/appco-go:1.27.4 AS golang
+FROM registry.suse.com/rancher/appco-go:1.27.5 AS golang
 
 #
 # Builder
