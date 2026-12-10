@@ -1,6 +1,6 @@
 module github.com/neuvector/scanner
 
-go 1.27.4
+go 1.27.5
 
 replace k8s.io/cri-api => k8s.io/cri-api v0.25.16
 
