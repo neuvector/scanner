@@ -448,6 +448,8 @@ github.com/ncruces/go-strftime v1.0.0 h1:HMFp8mLCTPp341M/ZnA4qaf7ZlsbTc+miZjCLOF
 github.com/ncruces/go-strftime v1.0.0/go.mod h1:Fwc5htZGVVkseilnfgOVb9mKy6w1naJmn9CehxcKcls=
 github.com/neuvector/neuvector v0.0.0-20261123075309-833db17f6918 h1:9maVs52WHnK5Rks5DSqkq0ZwEdZBEGe5c9wMJfDcvKg=
 github.com/neuvector/neuvector v0.0.0-20261123075309-833db17f6918/go.mod h1:9CPMAIbWoZSMjxJXG6mMdNOYuwLaNkQ05NMdTy7vHv0=
+github.com/neuvector/neuvector v0.0.0-20261218103521-30e61b6d37a0 h1:IjP/6Gxl5eX3EvHAMt+eXLZVo8L50Eb/S9Eebc3APRI=
+github.com/neuvector/neuvector v0.0.0-20261218103521-30e61b6d37a0/go.mod h1:73ebvs434ooE3j3Ha6ODdHaJLbXYIYClAAgG5LWNTOw=
 github.com/neuvector/neuvector/controller/k8sapi v1.0.0 h1:Zn4yQQtHc2uuPHA+uSaBe3bn8gADo8LqM9BzrT7pqOU=
 github.com/neuvector/neuvector/controller/k8sapi v1.0.0/go.mod h1:McwcXqmrfjN41Y5ETg3Bjfe8DfCp8KHrZjF5DhVLRuk=
 github.com/nozzle/throttler v0.0.0-20180817012639-2ea982251481 h1:Up6+btDp321ZG5/zdSLo48H9Iaq0UQGthrhWC6pCxzE=
