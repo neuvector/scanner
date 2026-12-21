@@ -55,6 +55,7 @@ const (
 	DBRocky
 	DBWolfi
 	DBChainguard
+	DBHummingbird
 	DBMax
 )
 
@@ -72,18 +73,19 @@ type dbSpace struct {
 
 var DBS dbSpace = dbSpace{
 	Buffers: [DBMax]dbBuffer{
-		DBUbuntu:     {Name: "ubuntu"},
-		DBDebian:     {Name: "debian"},
-		DBCentos:     {Name: "centos"},
-		DBAlpine:     {Name: "alpine"},
-		DBAmazon:     {Name: "amazon"},
-		DBOracle:     {Name: "oracle"},
-		DBMariner:    {Name: "mariner"},
-		DBPhoton:     {Name: "photon"},
-		DBSuse:       {Name: "suse"},
-		DBRocky:      {Name: "rocky"},
-		DBWolfi:      {Name: "wolfi"},
-		DBChainguard: {Name: "chainguard"},
+		DBUbuntu:      {Name: "ubuntu"},
+		DBDebian:      {Name: "debian"},
+		DBCentos:      {Name: "centos"},
+		DBAlpine:      {Name: "alpine"},
+		DBAmazon:      {Name: "amazon"},
+		DBOracle:      {Name: "oracle"},
+		DBMariner:     {Name: "mariner"},
+		DBPhoton:      {Name: "photon"},
+		DBSuse:        {Name: "suse"},
+		DBRocky:       {Name: "rocky"},
+		DBWolfi:       {Name: "wolfi"},
+		DBChainguard:  {Name: "chainguard"},
+		DBHummingbird: {Name: "hummingbird"},
 	},
 }
 
@@ -1026,6 +1028,8 @@ var fileList = []string{
 	"wolfi_full.tb",
 	"chainguard_index.tb",
 	"chainguard_full.tb",
+	"hummingbird_index.tb",
+	"hummingbird_full.tb",
 	"apps.tb",
 	RHELCpeMapFile,
 }

@@ -18,20 +18,21 @@ func TestSelectDB(t *testing.T) {
 	}
 
 	tests := map[string]result{
-		"alpine:3.4.6":        {"alpine:3.4", common.DBAlpine},
-		"rhel:8.3":            {"centos:8", common.DBCentos},
-		"mariner:1.0":         {"mariner:1.0", common.DBMariner},
-		"opensuse-leap:15.2":  {"sles:l15.2", common.DBSuse},
-		"ol:7.8.2":            {"oracle:7", common.DBOracle},
-		"ubuntu:7.1":          {"ubuntu:7.1", common.DBUbuntu},
-		"debian:3.1":          {"debian:3.1", common.DBDebian},
-		"server:5.4":          {"centos:5", common.DBCentos},
-		"centos:5.4":          {"centos:5", common.DBCentos},
-		"amzn:1.8":            {"amzn:1", common.DBAmazon},
-		"sles:2.7":            {"sles:2.7", common.DBSuse},
-		"opensuse-leap:2.7":   {"sles:l2.7", common.DBSuse},
-		"wolfi:20230201":      {"wolfi:rolling", common.DBWolfi},
-		"chainguard:20230201": {"chainguard:rolling", common.DBChainguard},
+		"alpine:3.4.6":         {"alpine:3.4", common.DBAlpine},
+		"rhel:8.3":             {"centos:8", common.DBCentos},
+		"mariner:1.0":          {"mariner:1.0", common.DBMariner},
+		"opensuse-leap:15.2":   {"sles:l15.2", common.DBSuse},
+		"ol:7.8.2":             {"oracle:7", common.DBOracle},
+		"ubuntu:7.1":           {"ubuntu:7.1", common.DBUbuntu},
+		"debian:3.1":           {"debian:3.1", common.DBDebian},
+		"server:5.4":           {"centos:5", common.DBCentos},
+		"centos:5.4":           {"centos:5", common.DBCentos},
+		"amzn:1.8":             {"amzn:1", common.DBAmazon},
+		"sles:2.7":             {"sles:2.7", common.DBSuse},
+		"opensuse-leap:2.7":    {"sles:l2.7", common.DBSuse},
+		"wolfi:20230201":       {"wolfi:rolling", common.DBWolfi},
+		"chainguard:20230201":  {"chainguard:rolling", common.DBChainguard},
+		"hummingbird:20251124": {"hummingbird:rolling", common.DBHummingbird},
 	}
 
 	for os, r := range tests {
@@ -261,4 +262,69 @@ func TestWolfiImageWithReleaseCandidateVersionPackageSearchAffectedFeature(t *te
 
 	require.Empty(t, vuls)
 	require.Empty(t, modvul)
+}
+
+func TestHummingbirdRPMSearchAffectedFeature(t *testing.T) {
+	shortVulMap := map[string][]common.VulShort{
+		"hummingbird:rolling:openssl-libs": {
+			{
+				Name:      "CVE-2026-0001",
+				Namespace: "hummingbird:rolling",
+				Fixin:     []common.FeaShort{{Name: "openssl-libs", Version: "1:3.5.1-2.hum1"}},
+			},
+		},
+		"hummingbird:rolling:zlib": {
+			{
+				Name:      "CVE-2026-0002",
+				Namespace: "hummingbird:rolling",
+				Fixin:     []common.FeaShort{{Name: "zlib", Version: "1.3.1-2.hum1"}},
+			},
+		},
+		// Real fixes from Red Hat CSAF; rebuilds insert ".N" before ".hum1".
+		"hummingbird:rolling:systemd-libs": {
+			{
+				Name:      "CVE-2026-15059",
+				Namespace: "hummingbird:rolling",
+				Fixin:     []common.FeaShort{{Name: "systemd-libs", Version: "261.2-1.hum1"}},
+			},
+		},
+		"hummingbird:rolling:pam-libs": {
+			{
+				Name:      "CVE-2026-137898",
+				Namespace: "hummingbird:rolling",
+				Fixin:     []common.FeaShort{{Name: "pam-libs", Version: "1.7.2-4.2.hum1"}},
+			},
+		},
+	}
+	cases := []struct {
+		pkg, installed string
+		affected       bool
+	}{
+		{"openssl-libs", "1:3.5.0-1.hum1", true},
+		{"openssl-libs", "1:3.5.1-2.hum1", false},
+		{"openssl-libs", "1:3.6.0-1.hum1", false},
+		{"zlib", "1.3.1-1.hum1", true},
+		{"zlib", "1.3.1-2.hum1", false},
+		// RPM ordering: a digit segment is newer than a letter segment.
+		{"systemd-libs", "261.2-1.1.hum1", false},
+		{"systemd-libs", "261.1-3.hum1", true},
+		{"pam-libs", "1.7.2-4.hum1", true},
+		{"pam-libs", "1.7.2-4.2.hum1", false},
+	}
+	for _, tc := range cases {
+		version, err := utils.NewVersion(tc.installed)
+		require.NoError(t, err)
+
+		feature := detectors.FeatureVersion{Package: tc.pkg, Version: version}
+		vuls, modvul := searchAffectedFeature(shortVulMap, "hummingbird:rolling", feature)
+
+		if tc.affected {
+			require.Len(t, vuls, 1, tc.installed)
+			require.Len(t, modvul, 1, tc.installed)
+			require.Equal(t, share.ScanVulStatus_FixExists, modvul[0].Status, tc.installed)
+		} else {
+			require.Empty(t, vuls, tc.installed)
+			require.Empty(t, modvul, tc.installed)
+		}
+	}
 }
