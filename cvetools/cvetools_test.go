@@ -32,7 +32,7 @@ func TestSelectDB(t *testing.T) {
 		"opensuse-leap:2.7":    {"sles:l2.7", common.DBSuse},
 		"wolfi:20230201":       {"wolfi:rolling", common.DBWolfi},
 		"chainguard:20230201":  {"chainguard:rolling", common.DBChainguard},
-		"hummingbird:20251124": {"hummingbird:rolling", common.DBHummingbird},
+		"hummingbird:20251124": {"redhat_csaf:rolling", common.DBRedhatCSAF},
 	}
 
 	for os, r := range tests {
@@ -264,35 +264,44 @@ func TestWolfiImageWithReleaseCandidateVersionPackageSearchAffectedFeature(t *te
 	require.Empty(t, modvul)
 }
 
-func TestHummingbirdRPMSearchAffectedFeature(t *testing.T) {
+func TestRedHatCSAFRPMSearchAffectedFeature(t *testing.T) {
 	shortVulMap := map[string][]common.VulShort{
-		"hummingbird:rolling:openssl-libs": {
+		"redhat_csaf:rolling:openssl-libs": {
 			{
 				Name:      "CVE-2026-0001",
-				Namespace: "hummingbird:rolling",
+				Namespace: "redhat_csaf:rolling",
 				Fixin:     []common.FeaShort{{Name: "openssl-libs", Version: "1:3.5.1-2.hum1"}},
 			},
 		},
-		"hummingbird:rolling:zlib": {
+		"redhat_csaf:rolling:zlib": {
 			{
 				Name:      "CVE-2026-0002",
-				Namespace: "hummingbird:rolling",
+				Namespace: "redhat_csaf:rolling",
 				Fixin:     []common.FeaShort{{Name: "zlib", Version: "1.3.1-2.hum1"}},
 			},
 		},
 		// Real fixes from Red Hat CSAF; rebuilds insert ".N" before ".hum1".
-		"hummingbird:rolling:systemd-libs": {
+		"redhat_csaf:rolling:systemd-libs": {
 			{
 				Name:      "CVE-2026-15059",
-				Namespace: "hummingbird:rolling",
+				Namespace: "redhat_csaf:rolling",
 				Fixin:     []common.FeaShort{{Name: "systemd-libs", Version: "261.2-1.hum1"}},
 			},
 		},
-		"hummingbird:rolling:pam-libs": {
+		"redhat_csaf:rolling:pam-libs": {
 			{
 				Name:      "CVE-2026-137898",
-				Namespace: "hummingbird:rolling",
+				Namespace: "redhat_csaf:rolling",
 				Fixin:     []common.FeaShort{{Name: "pam-libs", Version: "1.7.2-4.2.hum1"}},
+			},
+		},
+		// Regression: a package below Fixin.MinVer must not leak a stale
+		// afStatus from this entry into moduleVuls (CodeRabbit finding on #643).
+		"redhat_csaf:rolling:pam": {
+			{
+				Name:      "CVE-2026-137899",
+				Namespace: "redhat_csaf:rolling",
+				Fixin:     []common.FeaShort{{Name: "pam", Version: "1.7.3-1.hum1", MinVer: "1.7.2-4.2.hum1"}},
 			},
 		},
 	}
@@ -310,13 +319,17 @@ func TestHummingbirdRPMSearchAffectedFeature(t *testing.T) {
 		{"systemd-libs", "261.1-3.hum1", true},
 		{"pam-libs", "1.7.2-4.hum1", true},
 		{"pam-libs", "1.7.2-4.2.hum1", false},
+		// Below MinVer: predates the vulnerable window, must not be reported.
+		{"pam", "1.7.2-3.hum1", false},
+		// Within the window: at or above MinVer, below the fix.
+		{"pam", "1.7.2-5.hum1", true},
 	}
 	for _, tc := range cases {
 		version, err := utils.NewVersion(tc.installed)
 		require.NoError(t, err)
 
 		feature := detectors.FeatureVersion{Package: tc.pkg, Version: version}
-		vuls, modvul := searchAffectedFeature(shortVulMap, "hummingbird:rolling", feature)
+		vuls, modvul := searchAffectedFeature(shortVulMap, "redhat_csaf:rolling", feature)
 
 		if tc.affected {
 			require.Len(t, vuls, 1, tc.installed)

@@ -945,8 +945,8 @@ func os2DB(ns *detectors.Namespace) (string, int) {
 			nsName = "chainguard:rolling"
 			db = common.DBChainguard
 		case "hummingbird":
-			nsName = "hummingbird:rolling"
-			db = common.DBHummingbird
+			nsName = "redhat_csaf:rolling"
+			db = common.DBRedhatCSAF
 		}
 	}
 	return nsName, db
@@ -1160,7 +1160,7 @@ func searchAffectedFeature(mv map[string][]common.VulShort, namespace string, ft
 	vs := mv[featName]
 	skipEpoch := strings.HasPrefix(namespace, "amzn")
 	compare := utils.Version.Compare
-	if strings.HasPrefix(namespace, "hummingbird") {
+	if strings.HasPrefix(namespace, "redhat_csaf") {
 		compare = compareRPMVersion
 	}
 
@@ -1346,6 +1346,7 @@ func searchAffectedFeature(mv map[string][]common.VulShort, namespace string, ft
 				}
 
 				if compare(ftVer, minVer) < 0 {
+					afStatus = share.ScanVulStatus_Unaffected
 					continue
 				}
 			}
