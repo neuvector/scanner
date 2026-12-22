@@ -37,6 +37,16 @@ func TestDetectRPMRHEL10DefaultCPEs(t *testing.T) {
 		"cpe:/o:redhat:enterprise_linux:10::baseos",
 		"cpe:/a:redhat:enterprise_linux:10::appstream"), pkgs[0].CPEs)
 
+	// A bare VERSION_ID="10" gives namespace rhel:10, which is also routed
+	// to the RHEL 10 CSAF rules and needs the same defaults.
+	pkgs, err = detectRPM("rhel:10", files, "")
+	require.NoError(t, err)
+	require.Len(t, pkgs, 1)
+	require.Equal(t, utils.NewSet(
+		"cpe:/o:redhat:enterprise_linux:10.3",
+		"cpe:/o:redhat:enterprise_linux:10::baseos",
+		"cpe:/a:redhat:enterprise_linux:10::appstream"), pkgs[0].CPEs)
+
 	// RHEL 9 keeps its built-in defaults.
 	pkgs, err = detectRPM("rhel:9.6", files, "")
 	require.NoError(t, err)
