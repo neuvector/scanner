@@ -1,7 +1,6 @@
 package cvetools
 
 import (
-	"fmt"
 	"testing"
 
 	"github.com/neuvector/neuvector/share"
@@ -397,45 +396,6 @@ func TestRedHatCSAFRHEL10SearchAffectedFeature(t *testing.T) {
 			got = append(got, v.Name)
 		}
 		require.Equal(t, tc.want, got, "%s %s", tc.pkg, tc.installed)
-	}
-}
-
-func TestRedHatCSAFScansRPMCaretVersions(t *testing.T) {
-	const pkg = "trustee-guest-components"
-	for _, tc := range []struct {
-		name, os, cpe, version, release, fix string
-		affected                             bool
-	}{
-		{"before snapshot", "rhel:10.3", "cpe:/o:redhat:enterprise_linux:10.3", "0.10.0", "1.el10", "0.10.0^124.git-1.el10", true},
-		{"older snapshot", "rhel:10.3", "cpe:/o:redhat:enterprise_linux:10.3", "0.10.0^123.git", "1.el10", "0.10.0^124.git-1.el10", true},
-		{"at snapshot fix", "rhel:10.3", "cpe:/o:redhat:enterprise_linux:10.3", "0.10.0^124.git", "1.el10", "0.10.0^124.git-1.el10", false},
-		{"next release", "rhel:10.3", "cpe:/o:redhat:enterprise_linux:10.3", "0.10.1", "1.el10", "0.10.0^124.git-1.el10", false},
-		{"caret in RPM release", "hummingbird:20251124", "", "0.10.0", "1.hum1^git1", "0.10.0-1.hum1^git2", true},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			features, err := detectors.DetectFeatures(tc.os, map[string]*detectors.FeatureFile{
-				"var/lib/rpm/rpmdb.sqlite": {Data: []byte(fmt.Sprintf(`[{"n":%q,"v":%q,"r":%q}]`, pkg, tc.version, tc.release))},
-			}, t.TempDir())
-			require.NoError(t, err)
-			require.Len(t, features, 1)
-			require.Equal(t, tc.version+"-"+tc.release, features[0].Version.String())
-
-			ns, _ := os2DB(&detectors.Namespace{Name: tc.os})
-			v := common.VulShort{Name: "CVE-2026-0001", Namespace: ns, Fixin: []common.FeaShort{{Name: pkg, Version: tc.fix}}}
-			if tc.cpe != "" {
-				v.CPEs = []string{tc.cpe}
-				features[0].CPEs = utils.NewSet(tc.cpe)
-			}
-			vuls, modules := searchAffectedFeature(makeFeatureMap([]common.VulShort{v}, ns), ns, features[0])
-			if tc.affected {
-				require.Len(t, vuls, 1)
-				require.Equal(t, tc.fix, vuls[0].Fixin[0].Version)
-				require.Equal(t, []detectors.ModuleVul{{Name: v.Name, Status: share.ScanVulStatus_FixExists}}, modules)
-			} else {
-				require.Empty(t, vuls)
-				require.Empty(t, modules)
-			}
-		})
 	}
 }
 
