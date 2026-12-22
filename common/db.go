@@ -55,6 +55,7 @@ const (
 	DBRocky
 	DBWolfi
 	DBChainguard
+	DBRedhatCSAF
 	DBMax
 )
 
@@ -84,6 +85,7 @@ var DBS dbSpace = dbSpace{
 		DBRocky:      {Name: "rocky"},
 		DBWolfi:      {Name: "wolfi"},
 		DBChainguard: {Name: "chainguard"},
+		DBRedhatCSAF: {Name: "redhat_csaf"},
 	},
 }
 
@@ -137,6 +139,10 @@ func ns2String(ns string) (string, string) {
 		return "Ubuntu", ns[7:]
 	} else if strings.HasPrefix(ns, "photon:") {
 		return "Photon", ns[7:]
+	} else if ns == "redhat_csaf:rhel10" {
+		return "Red Hat Linux", "10"
+	} else if strings.HasPrefix(ns, "redhat_csaf:") {
+		return "Red Hat Hummingbird", ns[12:]
 	}
 
 	return "", ""
@@ -1026,6 +1032,8 @@ var fileList = []string{
 	"wolfi_full.tb",
 	"chainguard_index.tb",
 	"chainguard_full.tb",
+	"redhat_csaf_index.tb",
+	"redhat_csaf_full.tb",
 	"apps.tb",
 	RHELCpeMapFile,
 }

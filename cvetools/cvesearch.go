@@ -880,6 +880,12 @@ func os2DB(ns *detectors.Namespace) (string, int) {
 		case "debian":
 			db = common.DBDebian
 		case "rhel", "server", "centos":
+			if r[1] == "rhel" && majorVersion(r[2]) == "10" {
+				// RHEL 10 has no OVAL feed; its rules come from Red Hat CSAF.
+				nsName = rhel10Namespace
+				db = common.DBRedhatCSAF
+				break
+			}
 			if dot := strings.Index(r[2], "."); dot != -1 {
 				nsName = "centos:" + r[2][:dot]
 			} else {
@@ -944,6 +950,9 @@ func os2DB(ns *detectors.Namespace) (string, int) {
 		case "chainguard":
 			nsName = "chainguard:rolling"
 			db = common.DBChainguard
+		case "hummingbird":
+			nsName = "redhat_csaf:rolling"
+			db = common.DBRedhatCSAF
 		}
 	}
 	return nsName, db
@@ -1042,6 +1051,10 @@ func getFullAffectedVul(avs []vulShortReport, vfs map[string]common.VulFull) []v
 		kname := fmt.Sprintf("%s:%s", short.Vs.Namespace, name)
 		vf, ok := vfs[kname]
 		if ok {
+			if short.Vs.Namespace == rhel10Namespace {
+				// Report the fix that matched, not the first branch fix in the record.
+				vf.FixedIn = nil
+			}
 			for _, fts := range short.Vs.Fixin {
 				vf.FixedIn = append(vf.FixedIn, common.FeaFull{
 					Name: fts.Name, Version: fts.Version, MinVer: fts.MinVer, AddedBy: "",
@@ -1156,6 +1169,10 @@ func searchAffectedFeature(mv map[string][]common.VulShort, namespace string, ft
 	featName := fmt.Sprintf("%s:%s", namespace, name)
 	vs := mv[featName]
 	skipEpoch := strings.HasPrefix(namespace, "amzn")
+	compare := utils.Version.Compare
+	if strings.HasPrefix(namespace, "redhat_csaf") {
+		compare = compareRPMVersion
+	}
 
 	matchMap := make(map[string]share.ScanVulStatus)
 	moduleVuls := make([]detectors.ModuleVul, 0)
@@ -1314,7 +1331,7 @@ func searchAffectedFeature(mv map[string][]common.VulShort, namespace string, ft
 					afStatus = share.ScanVulStatus_Unaffected
 					continue
 				}
-			} else if ftVer.Compare(ver) >= 0 {
+			} else if compare(ftVer, ver) >= 0 {
 				afStatus = share.ScanVulStatus_Unaffected
 				continue
 			}
@@ -1338,7 +1355,8 @@ func searchAffectedFeature(mv map[string][]common.VulShort, namespace string, ft
 					continue
 				}
 
-				if ftVer.Compare(minVer) < 0 {
+				if compare(ftVer, minVer) < 0 {
+					afStatus = share.ScanVulStatus_Unaffected
 					continue
 				}
 			}
@@ -1383,6 +1401,29 @@ func removeWolfiReleaseCandidate(version string) string {
 	return wolfiRcRegex.ReplaceAllString(version, "$1$3")
 }
 
+// rhel10Namespace holds RHEL 10 rules from Red Hat CSAF. A record lists one fix
+// per maintenance branch (mainline 10.N, EUS, ...) without saying which fix
+// belongs to which branch.
+const rhel10Namespace = "redhat_csaf:rhel10"
+
+// newestFixPerPackage keeps the newest fix of each package, so a RHEL 10 CVE is
+// matched and reported once per package. A package is below some branch fix
+// exactly when it is below the newest one, so the affected result is unchanged.
+func newestFixPerPackage(fixes []common.FeaShort) []common.FeaShort {
+	newest := make(map[string]int)
+	out := make([]common.FeaShort, 0, len(fixes))
+	for _, f := range fixes {
+		i, ok := newest[f.Name]
+		if !ok {
+			newest[f.Name] = len(out)
+			out = append(out, f)
+		} else if compareRPMEVR(f.Version, out[i].Version) > 0 {
+			out[i] = f
+		}
+	}
+	return out
+}
+
 func makeFeatureMap(vss []common.VulShort, namespace string) map[string][]common.VulShort {
 	mv := make(map[string][]common.VulShort)
 
@@ -1393,7 +1434,11 @@ func makeFeatureMap(vss []common.VulShort, namespace string) map[string][]common
 			continue
 		}
 
-		for _, ft := range v.Fixin {
+		fixin := v.Fixin
+		if vns == rhel10Namespace {
+			fixin = newestFixPerPackage(fixin)
+		}
+		for _, ft := range fixin {
 			// Only choose the relevant module
 			short := common.VulShort{
 				Name:      v.Name,
