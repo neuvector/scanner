@@ -605,7 +605,7 @@ github.com/munnerz/goautoneg
 # github.com/ncruces/go-strftime v1.0.0
 ## explicit; go 1.17
 github.com/ncruces/go-strftime
-# github.com/neuvector/neuvector v0.0.0-20261218103521-30e61b6d37a0
+# github.com/neuvector/neuvector v0.0.0-20261222160309-aecf1c992bb1
 ## explicit; go 1.27.5
 github.com/neuvector/neuvector/controller/api
 github.com/neuvector/neuvector/share
