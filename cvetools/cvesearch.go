@@ -1169,8 +1169,10 @@ func searchAffectedFeature(mv map[string][]common.VulShort, namespace string, ft
 	featName := fmt.Sprintf("%s:%s", namespace, name)
 	vs := mv[featName]
 	skipEpoch := strings.HasPrefix(namespace, "amzn")
+	parseVersion := utils.NewVersion
 	compare := utils.Version.Compare
 	if strings.HasPrefix(namespace, "redhat_csaf") {
+		parseVersion = utils.NewRPMVersion
 		compare = compareRPMVersion
 	}
 
@@ -1313,7 +1315,7 @@ func searchAffectedFeature(mv map[string][]common.VulShort, namespace string, ft
 					fixVer = fix.Version
 				}
 			}
-			ver, err := utils.NewVersion(fixVer)
+			ver, err := parseVersion(fixVer)
 			if err != nil {
 				log.WithFields(log.Fields{"error": err, "version": fixVer}).Error()
 				continue
@@ -1349,7 +1351,7 @@ func searchAffectedFeature(mv map[string][]common.VulShort, namespace string, ft
 					}
 				}
 			} else if fix.MinVer != "" {
-				minVer, err := utils.NewVersion(fix.MinVer)
+				minVer, err := parseVersion(fix.MinVer)
 				if err != nil {
 					log.WithFields(log.Fields{"error": err, "min-version": fix.MinVer}).Error()
 					continue

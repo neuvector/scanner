@@ -37,6 +37,16 @@ var (
 //
 // It uses the dpkg-1.17.25's algorithm  (lib/parsehelp.c)
 func NewVersion(str string) (Version, error) {
+	return newVersion(str, false)
+}
+
+// NewRPMVersion parses an RPM version, allowing ^ in its version and release.
+// Use an RPM comparator for ordering; Version.Compare remains Debian-style.
+func NewRPMVersion(str string) (Version, error) {
+	return newVersion(str, true)
+}
+
+func newVersion(str string, allowCaret bool) (Version, error) {
 	var version Version
 
 	// Trim leading and trailing space
@@ -107,21 +117,21 @@ func NewVersion(str string) (Version, error) {
 
 	for i := 0; i < len(version.version); i = i + 1 {
 		r := rune(version.version[i])
-		if !unicode.IsDigit(r) && !unicode.IsLetter(r) && !containsRune(versionAllowedSymbols, r) {
+		if !unicode.IsDigit(r) && !unicode.IsLetter(r) && !containsRune(versionAllowedSymbols, r) && !(allowCaret && r == '^') {
 			return Version{}, errors.New("invalid character in version")
 		}
 	}
 
 	for i := 0; i < len(version.revision); i = i + 1 {
 		r := rune(version.revision[i])
-		if !unicode.IsDigit(r) && !unicode.IsLetter(r) && !containsRune(revisionAllowedSymbols, r) {
+		if !unicode.IsDigit(r) && !unicode.IsLetter(r) && !containsRune(revisionAllowedSymbols, r) && !(allowCaret && r == '^') {
 			return Version{}, errors.New("invalid character in revision")
 		}
 	}
 
 	for i := 0; i < len(version.el_ver); i = i + 1 {
 		r := rune(version.el_ver[i])
-		if !unicode.IsDigit(r) && !unicode.IsLetter(r) && !containsRune(revisionAllowedSymbols, r) {
+		if !unicode.IsDigit(r) && !unicode.IsLetter(r) && !containsRune(revisionAllowedSymbols, r) && !(allowCaret && r == '^') {
 			return Version{}, errors.New("invalid character in revision")
 		}
 	}

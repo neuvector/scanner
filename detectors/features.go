@@ -349,6 +349,12 @@ func detectRPM(namespace string, files map[string]*FeatureFile, path string) ([]
 
 	log.WithFields(log.Fields{"namespace": namespace, "cpes": cpes}).Info()
 
+	parseVersion := utils.NewVersion
+	// Only these namespaces use RPM ordering in the CSAF scanner.
+	if strings.HasPrefix(namespace, "hummingbird:") || namespace == "rhel:10" || strings.HasPrefix(namespace, "rhel:10.") {
+		parseVersion = utils.NewRPMVersion
+	}
+
 	// Create a map to store packages and ensure their uniqueness
 	packagesMap := make(map[string]FeatureVersion)
 
@@ -358,9 +364,9 @@ func detectRPM(namespace string, files map[string]*FeatureFile, path string) ([]
 			// Parse version
 			var version utils.Version
 			if p.Epoch == 0 {
-				version, err = utils.NewVersion(fmt.Sprintf("%s-%s", p.Version, p.Release))
+				version, err = parseVersion(fmt.Sprintf("%s-%s", p.Version, p.Release))
 			} else {
-				version, err = utils.NewVersion(fmt.Sprintf("%d:%s-%s", p.Epoch, p.Version, p.Release))
+				version, err = parseVersion(fmt.Sprintf("%d:%s-%s", p.Epoch, p.Version, p.Release))
 			}
 			if err != nil {
 				log.WithFields(log.Fields{"epoch": p.Epoch, "version": p.Version, "release": p.Release}).Error("Failed to parse package version")
@@ -393,7 +399,7 @@ func detectRPM(namespace string, files map[string]*FeatureFile, path string) ([]
 			}
 
 			// Parse version
-			version, err := utils.NewVersion(strings.ReplaceAll(line[1], "(none):", ""))
+			version, err := parseVersion(strings.ReplaceAll(line[1], "(none):", ""))
 			if err != nil {
 				log.Warningf("could not parse package version '%s': %s. skipping", line[1], err.Error())
 				continue
