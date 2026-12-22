@@ -338,6 +338,12 @@ func detectRPM(namespace string, files map[string]*FeatureFile, path string) ([]
 			cpes = utils.NewSet(
 				"cpe:/o:redhat:enterprise_linux:9::baseos",
 				"cpe:/a:redhat:enterprise_linux:9::appstream")
+		} else if strings.HasPrefix(namespace, "rhel:10.") {
+			// UBI 10 images have no content manifest; assume the mainline
+			// BaseOS and AppStream repositories (same CPEs on every arch).
+			cpes = getMappingJson([]string{
+				"rhel-10-for-x86_64-baseos-rpms",
+				"rhel-10-for-x86_64-appstream-rpms"})
 		}
 	}
 

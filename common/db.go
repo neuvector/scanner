@@ -73,19 +73,19 @@ type dbSpace struct {
 
 var DBS dbSpace = dbSpace{
 	Buffers: [DBMax]dbBuffer{
-		DBUbuntu:      {Name: "ubuntu"},
-		DBDebian:      {Name: "debian"},
-		DBCentos:      {Name: "centos"},
-		DBAlpine:      {Name: "alpine"},
-		DBAmazon:      {Name: "amazon"},
-		DBOracle:      {Name: "oracle"},
-		DBMariner:     {Name: "mariner"},
-		DBPhoton:      {Name: "photon"},
-		DBSuse:        {Name: "suse"},
-		DBRocky:       {Name: "rocky"},
-		DBWolfi:       {Name: "wolfi"},
-		DBChainguard:  {Name: "chainguard"},
-		DBRedhatCSAF:  {Name: "redhat_csaf"},
+		DBUbuntu:     {Name: "ubuntu"},
+		DBDebian:     {Name: "debian"},
+		DBCentos:     {Name: "centos"},
+		DBAlpine:     {Name: "alpine"},
+		DBAmazon:     {Name: "amazon"},
+		DBOracle:     {Name: "oracle"},
+		DBMariner:    {Name: "mariner"},
+		DBPhoton:     {Name: "photon"},
+		DBSuse:       {Name: "suse"},
+		DBRocky:      {Name: "rocky"},
+		DBWolfi:      {Name: "wolfi"},
+		DBChainguard: {Name: "chainguard"},
+		DBRedhatCSAF: {Name: "redhat_csaf"},
 	},
 }
 
@@ -139,6 +139,8 @@ func ns2String(ns string) (string, string) {
 		return "Ubuntu", ns[7:]
 	} else if strings.HasPrefix(ns, "photon:") {
 		return "Photon", ns[7:]
+	} else if ns == "redhat_csaf:rhel10" {
+		return "Red Hat Linux", "10"
 	} else if strings.HasPrefix(ns, "redhat_csaf:") {
 		return "Red Hat Hummingbird", ns[12:]
 	}

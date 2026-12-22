@@ -880,6 +880,12 @@ func os2DB(ns *detectors.Namespace) (string, int) {
 		case "debian":
 			db = common.DBDebian
 		case "rhel", "server", "centos":
+			if r[1] == "rhel" && majorVersion(r[2]) == "10" {
+				// RHEL 10 has no OVAL feed; its rules come from Red Hat CSAF.
+				nsName = "redhat_csaf:rhel10"
+				db = common.DBRedhatCSAF
+				break
+			}
 			if dot := strings.Index(r[2], "."); dot != -1 {
 				nsName = "centos:" + r[2][:dot]
 			} else {

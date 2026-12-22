@@ -33,6 +33,10 @@ func TestSelectDB(t *testing.T) {
 		"wolfi:20230201":       {"wolfi:rolling", common.DBWolfi},
 		"chainguard:20230201":  {"chainguard:rolling", common.DBChainguard},
 		"hummingbird:20251124": {"redhat_csaf:rolling", common.DBRedhatCSAF},
+		"rhel:10.3":            {"redhat_csaf:rhel10", common.DBRedhatCSAF},
+		"rhel:10":              {"redhat_csaf:rhel10", common.DBRedhatCSAF},
+		"rhel:9.6":             {"centos:9", common.DBCentos},
+		"centos:10":            {"centos:10", common.DBCentos},
 	}
 
 	for os, r := range tests {
@@ -339,5 +343,58 @@ func TestRedHatCSAFRPMSearchAffectedFeature(t *testing.T) {
 			require.Empty(t, vuls, tc.installed)
 			require.Empty(t, modvul, tc.installed)
 		}
+	}
+}
+
+// RHEL 10 records carry the CPEs of the streams that ship each fix; an image
+// only matches records for its own streams, compared with RPM ordering.
+func TestRedHatCSAFRHEL10SearchAffectedFeature(t *testing.T) {
+	const ns = "redhat_csaf:rhel10"
+	shortVulMap := map[string][]common.VulShort{
+		"redhat_csaf:rhel10:curl": {
+			{
+				Name: "CVE-2026-0010", Namespace: ns,
+				CPEs:  []string{"cpe:/o:redhat:enterprise_linux:10.2", "cpe:/o:redhat:enterprise_linux:10.3"},
+				Fixin: []common.FeaShort{{Name: "curl", Version: "8.12.1-4.el10_2.2"}},
+			},
+			// Fixed only in an EUS stream; a mainline image must not match it.
+			{
+				Name: "CVE-2026-6276", Namespace: ns,
+				CPEs:  []string{"cpe:/o:redhat:enterprise_linux_eus:10.0"},
+				Fixin: []common.FeaShort{{Name: "curl", Version: "8.12.1-1.el10_0.11"}},
+			},
+		},
+		"redhat_csaf:rhel10:systemd-libs": {
+			{
+				Name: "CVE-2026-0011", Namespace: ns,
+				CPEs:  []string{"cpe:/o:redhat:enterprise_linux:10.3"},
+				Fixin: []common.FeaShort{{Name: "systemd-libs", Version: "257-9.el10"}},
+			},
+		},
+	}
+	mainline := utils.NewSet(
+		"cpe:/o:redhat:enterprise_linux:10.0", "cpe:/o:redhat:enterprise_linux:10.2",
+		"cpe:/o:redhat:enterprise_linux:10.3", "cpe:/o:redhat:enterprise_linux:10::baseos")
+	cases := []struct {
+		pkg, installed string
+		want           []string
+	}{
+		{"curl", "8.9.1-5.el10", []string{"CVE-2026-0010"}},
+		{"curl", "8.12.1-4.el10_2.2", nil},
+		// RPM ordering: a digit segment is newer than a letter segment.
+		{"systemd-libs", "257-9.1.el10", nil},
+		{"systemd-libs", "257-8.el10", []string{"CVE-2026-0011"}},
+	}
+	for _, tc := range cases {
+		version, err := utils.NewVersion(tc.installed)
+		require.NoError(t, err)
+
+		feature := detectors.FeatureVersion{Package: tc.pkg, Version: version, CPEs: mainline}
+		vuls, _ := searchAffectedFeature(shortVulMap, ns, feature)
+		var got []string
+		for _, v := range vuls {
+			got = append(got, v.Name)
+		}
+		require.Equal(t, tc.want, got, "%s %s", tc.pkg, tc.installed)
 	}
 }
