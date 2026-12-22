@@ -16,8 +16,13 @@ func compareRPMVersion(a, b utils.Version) int {
 	if a == utils.MinVersion || a == utils.MaxVersion || b == utils.MinVersion || b == utils.MaxVersion {
 		return a.Compare(b)
 	}
-	ea, va, ra := splitEVR(a.String())
-	eb, vb, rb := splitEVR(b.String())
+	return compareRPMEVR(a.String(), b.String())
+}
+
+// compareRPMEVR compares two [epoch:]version-release strings with RPM ordering.
+func compareRPMEVR(a, b string) int {
+	ea, va, ra := splitEVR(a)
+	eb, vb, rb := splitEVR(b)
 	if ea != eb {
 		if ea > eb {
 			return 1

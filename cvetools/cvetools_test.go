@@ -398,3 +398,61 @@ func TestRedHatCSAFRHEL10SearchAffectedFeature(t *testing.T) {
 		require.Equal(t, tc.want, got, "%s %s", tc.pkg, tc.installed)
 	}
 }
+
+// A RHEL 10 record lists one fix per maintenance branch (EUS 10.0, EUS 10.2,
+// mainline 10.3). The scan must report the CVE once per package, with the
+// newest (mainline) fix, not once per branch with the EUS 10.0 build.
+func TestRedHatCSAFRHEL10ReportsOneRowPerPackage(t *testing.T) {
+	const ns = "redhat_csaf:rhel10"
+	cpes := []string{
+		"cpe:/o:redhat:enterprise_linux:10.2",
+		"cpe:/o:redhat:enterprise_linux:10.3",
+		"cpe:/o:redhat:enterprise_linux_eus:10.0",
+	}
+	fixes := []string{"8.12.1-1.el10_0.10", "8.12.1-4.el10_2.3", "8.12.1-9.el10_3"}
+	short := common.VulShort{Name: "CVE-2026-12064", Namespace: ns, CPEs: cpes}
+	full := common.VulFull{Name: "CVE-2026-12064", Namespace: ns, Severity: "High", CPEs: cpes}
+	for _, pkg := range []string{"curl", "libcurl-minimal"} {
+		for _, v := range fixes {
+			short.Fixin = append(short.Fixin, common.FeaShort{Name: pkg, Version: v})
+			full.FixedIn = append(full.FixedIn, common.FeaFull{Name: pkg, Version: v})
+		}
+	}
+	vfs := map[string]common.VulFull{ns + ":CVE-2026-12064": full}
+	mainline := utils.NewSet("cpe:/o:redhat:enterprise_linux:10.3", "cpe:/o:redhat:enterprise_linux:10::baseos")
+
+	cases := []struct {
+		installed string
+		want      int
+	}{
+		{"8.9.1-5.el10", 1},
+		// Known limitation: records do not say which fix belongs to which
+		// branch, so a patched EUS 10.2 build is still below the newest fix.
+		{"8.12.1-4.el10_2.3", 1},
+		{"8.12.1-9.el10_3", 0},
+	}
+	for _, tc := range cases {
+		version, err := utils.NewVersion(tc.installed)
+		require.NoError(t, err)
+		features := []detectors.FeatureVersion{
+			{Package: "curl", Version: version, CPEs: mainline},
+			{Package: "libcurl-minimal", Version: version, CPEs: mainline},
+		}
+
+		mv := makeFeatureMap([]common.VulShort{short}, ns)
+		items := getVulItemList(getFullAffectedVul(getAffectedVul(mv, features, ns), vfs), "redhat_csaf")
+
+		got := map[string][]string{}
+		for _, it := range items {
+			got[it.PackageName] = append(got[it.PackageName], it.FixedVersion)
+		}
+		if tc.want == 0 {
+			require.Empty(t, got, tc.installed)
+			continue
+		}
+		require.Equal(t, map[string][]string{
+			"curl":            {"8.12.1-9.el10_3"},
+			"libcurl-minimal": {"8.12.1-9.el10_3"},
+		}, got, tc.installed)
+	}
+}
